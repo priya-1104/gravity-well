@@ -268,7 +268,7 @@
         applyGravityForces(particle, state.gravitySources, dtSeconds);
 
         particle.trail.push({ x: particle.x, y: particle.y });
-        if (particle.trail.length > 14) {
+        if (particle.trail.length > 48) {
             particle.trail.shift();
         }
 
@@ -527,13 +527,36 @@
             return;
         }
 
-        for (let i = 0; i < particle.trail.length; i += 1) {
-            const point = particle.trail[i];
-            const ratio = (i + 1) / particle.trail.length;
-            ctx.fillStyle = `rgba(251, 191, 36, ${(ratio * 0.35).toFixed(3)})`;
+        if (particle.trail.length > 1) {
+            ctx.save();
+            ctx.lineCap = "round";
+            ctx.lineJoin = "round";
+            for (let i = 1; i < particle.trail.length; i += 1) {
+                const prev = particle.trail[i - 1];
+                const curr = particle.trail[i];
+                const ratio = i / particle.trail.length;
+                ctx.strokeStyle = `rgba(251, 191, 36, ${(ratio * 0.65).toFixed(3)})`;
+                ctx.lineWidth = Math.max(1, ratio * 4.5);
+                ctx.beginPath();
+                ctx.moveTo(prev.x, prev.y);
+                ctx.lineTo(curr.x, curr.y);
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        const speed = Math.hypot(particle.vx, particle.vy);
+        if (speed > 1) {
+            const dirX = particle.vx / speed;
+            const dirY = particle.vy / speed;
+            ctx.save();
+            ctx.strokeStyle = "rgba(254, 243, 199, 0.7)";
+            ctx.lineWidth = 1.5;
             ctx.beginPath();
-            ctx.arc(point.x, point.y, particle.radius * ratio * 0.85, 0, Math.PI * 2);
-            ctx.fill();
+            ctx.moveTo(particle.x, particle.y);
+            ctx.lineTo(particle.x + dirX * 18, particle.y + dirY * 18);
+            ctx.stroke();
+            ctx.restore();
         }
 
         ctx.save();
