@@ -390,11 +390,13 @@
 
         state.stars = createStars(CONFIG.starCount, state.width, state.height);
         state.particles = createParticles(CONFIG.particleCount, state.width, state.height);
-        state.energyParticle = createEnergyParticle(state.arena);
-        state.gravitySources = createGravitySources(state.arena);
-        state.obstacles = createObstacles(state.arena);
-        state.targetZones = createTargetZones(state.arena);
-        state.collisionEffects = [];
+        if (!state.energyParticle) {
+            state.energyParticle = createEnergyParticle(state.arena, LEVEL_1_CHALLENGES[0].particleSpeed);
+            state.gravitySources = createGravitySources(state.arena);
+            state.obstacles = createObstacles(state.arena);
+            state.targetZones = createTargetZones(state.arena, 0);
+            state.collisionEffects = [];
+        }
     }
 
     /**
@@ -1708,7 +1710,9 @@
         if (state.feedback.timer > 0) {
             state.feedback.timer = Math.max(0, state.feedback.timer - dtSeconds);
         }
-        updateHud();
+        if (!state.hud.paused) {
+            updateHud();
+        }
 
         const {
             ctx,
