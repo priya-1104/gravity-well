@@ -12,7 +12,8 @@
         gravityScale: 1.0,
         gravitySoftening: 28,
         maxAcceleration: 420,
-        maxSpeed: 320
+        maxSpeed: 320,
+        maxGravitySources: 5
     };
 
     const state = {
@@ -42,8 +43,14 @@
             valid: false
         },
         draggedSource: null,
+        selectedSource: null,
         selectedType: "attract",
         gravityScale: CONFIG.gravityScale,
+        feedback: {
+            text: "",
+            color: "#f87171",
+            timer: 0
+        },
         hud: {
             level: 1,
             score: 0,
@@ -131,7 +138,7 @@
                 x: centerX - playRadius * 0.25,
                 y: centerY - playRadius * 0.35,
                 radius: 18,
-                strength: 1200,
+                strength: 1100,
                 type: "attract",
                 color: "#a855f7",
                 glow: "rgba(168, 85, 247, 0.65)"
@@ -140,7 +147,7 @@
                 x: centerX + playRadius * 0.3,
                 y: centerY + playRadius * 0.28,
                 radius: 20,
-                strength: 1500,
+                strength: 1100,
                 type: "attract",
                 color: "#ec4899",
                 glow: "rgba(236, 72, 153, 0.65)"
@@ -570,18 +577,44 @@
     }
 
     /**
-     * Draws circular gravity source objects.
+     * Draws circular gravity source objects and their influence fields.
      */
     function drawGravitySources(ctx, sources, time) {
         for (const src of sources) {
             const pulse = Math.sin(time * 0.004) * 2.5;
+            const influenceRadius = src.radius * 4.6;
+            const isSelected = src === state.selectedSource;
+
+            const field = ctx.createRadialGradient(
+                src.x,
+                src.y,
+                src.radius,
+                src.x,
+                src.y,
+                influenceRadius
+            );
+            field.addColorStop(0, src.type === "repel" ? "rgba(236, 72, 153, 0.16)" : "rgba(168, 85, 247, 0.16)");
+            field.addColorStop(1, "rgba(0, 0, 0, 0)");
+            ctx.fillStyle = field;
+            ctx.beginPath();
+            ctx.arc(src.x, src.y, influenceRadius, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.save();
+            ctx.setLineDash([4, 6]);
+            ctx.strokeStyle = src.type === "repel" ? "rgba(236, 72, 153, 0.25)" : "rgba(168, 85, 247, 0.25)";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.arc(src.x, src.y, influenceRadius, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
 
             ctx.save();
             ctx.shadowColor = src.glow;
-            ctx.shadowBlur = 14;
+            ctx.shadowBlur = isSelected ? 20 : 14;
 
-            ctx.strokeStyle = src.glow;
-            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = isSelected ? "#38bdf8" : src.glow;
+            ctx.lineWidth = isSelected ? 2 : 1.5;
             ctx.beginPath();
             ctx.arc(src.x, src.y, src.radius + 7 + pulse, 0, Math.PI * 2);
             ctx.stroke();
@@ -596,6 +629,22 @@
             ctx.stroke();
             ctx.restore();
         }
+    }
+
+    /**
+     * Draws temporary placement feedback text near the top of the arena.
+     */
+    function drawFeedback(ctx, arena) {
+        if (state.feedback.timer <= 0 || !state.feedback.text) {
+            return;
+        }
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, state.feedback.timer);
+        ctx.font = "600 12px 'Segoe UI', system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = state.feedback.color;
+        ctx.fillText(state.feedback.text, arena.centerX, Math.max(24, arena.centerY - arena.radius + 22));
+        ctx.restore();
     }
 
     /**
@@ -731,9 +780,22 @@
     }
 
     /**
+     * Shows a temporary status/feedback message in the arena.
+     */
+    function showFeedback(text, color = "#f87171") {
+        state.feedback.text = text;
+        state.feedback.color = color;
+        state.feedback.timer = 1.6;
+    }
+
+    /**
      * Checks whether a gravity source can be placed at (x, y) inside the arena.
      */
     function isValidPlacement(x, y, ignoreSource = null) {
+        if (!ignoreSource && state.gravitySources.length >= CONFIG.maxGravitySources) {
+            return false;
+        }
+
         const { centerX, centerY, radius } = state.arena;
         const sourceRadius = 18;
         const distFromCenter = Math.hypot(x - centerX, y - centerY);
@@ -783,7 +845,7 @@
             x,
             y,
             radius: 18,
-            strength: isRepel ? -1300 : 1300,
+            strength: isRepel ? -1100 : 1100,
             type,
             color: isRepel ? "#ec4899" : "#a855f7",
             glow: isRepel ? "rgba(236, 72, 153, 0.65)" : "rgba(168, 85, 247, 0.65)"
@@ -827,7 +889,7 @@
             hudElements.time.textContent = `${Math.max(0, Math.ceil(hud.timeRemaining))}s`;
         }
         if (hudElements.sources) {
-            hudElements.sources.textContent = String(gravitySources.length);
+            hudElements.sources.textContent = `${gravitySources.length}/${CONFIG.maxGravitySources}`;
         }
         if (hudElements.pauseBtn) {
             hudElements.pauseBtn.textContent = hud.paused ? "RESUME" : "PAUSE";
@@ -880,13 +942,24 @@
             const pt = getCanvasPoint(event);
             const existing = findGravitySourceAt(pt.x, pt.y);
             if (existing) {
+                state.selectedSource = existing;
                 state.draggedSource = existing;
                 return;
             }
 
+            state.selectedSource = null;
+            if (state.gravitySources.length >= CONFIG.maxGravitySources) {
+                showFeedback(`MAX SOURCES REACHED (${CONFIG.maxGravitySources})`);
+                return;
+            }
+
             if (isValidPlacement(pt.x, pt.y)) {
-                state.gravitySources.push(createGravitySourceAt(pt.x, pt.y, state.selectedType));
+                const created = createGravitySourceAt(pt.x, pt.y, state.selectedType);
+                state.gravitySources.push(created);
+                state.selectedSource = created;
                 state.pointer.valid = false;
+            } else {
+                showFeedback("INVALID PLACEMENT");
             }
         });
 
@@ -911,7 +984,12 @@
                 state.gravitySources = [];
                 updateHud();
             } else if (event.key === "Backspace" || event.key === "Delete") {
-                state.gravitySources.pop();
+                if (state.selectedSource) {
+                    state.gravitySources = state.gravitySources.filter((src) => src !== state.selectedSource);
+                    state.selectedSource = null;
+                } else {
+                    state.gravitySources.pop();
+                }
                 updateHud();
             } else if (event.key === "1") {
                 state.selectedType = "attract";
@@ -950,6 +1028,9 @@
             updateCollisionEffects(dtSeconds);
             state.hud.timeRemaining = Math.max(0, state.hud.timeRemaining - dtSeconds);
         }
+        if (state.feedback.timer > 0) {
+            state.feedback.timer = Math.max(0, state.feedback.timer - dtSeconds);
+        }
         updateHud();
 
         const {
@@ -975,6 +1056,7 @@
         drawCollisionEffects(ctx, state.collisionEffects);
         drawPlacementIndicator(ctx, state.pointer);
         drawEnergyParticle(ctx, energyParticle);
+        drawFeedback(ctx, arena);
 
         state.animationId = window.requestAnimationFrame(render);
     }
