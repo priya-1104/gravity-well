@@ -32,7 +32,9 @@
         particles: [],
         energyParticle: null,
         gravitySources: [],
+        obstacles: [],
         targetZones: [],
+        collisionEffects: [],
         pointer: {
             x: 0,
             y: 0,
@@ -147,6 +149,29 @@
     }
 
     /**
+     * Creates solid circular obstacles inside the arena.
+     */
+    function createObstacles(arena) {
+        const { centerX, centerY, playRadius } = arena;
+        return [
+            {
+                x: centerX,
+                y: centerY - playRadius * 0.52,
+                radius: 16,
+                color: "#64748b",
+                glow: "rgba(148, 163, 184, 0.45)"
+            },
+            {
+                x: centerX - playRadius * 0.42,
+                y: centerY + playRadius * 0.48,
+                radius: 14,
+                color: "#64748b",
+                glow: "rgba(148, 163, 184, 0.45)"
+            }
+        ];
+    }
+
+    /**
      * Creates target zones inside the central playing area.
      */
     function createTargetZones(arena) {
@@ -191,7 +216,9 @@
         state.particles = createParticles(CONFIG.particleCount, state.width, state.height);
         state.energyParticle = createEnergyParticle(state.arena);
         state.gravitySources = createGravitySources(state.arena);
+        state.obstacles = createObstacles(state.arena);
         state.targetZones = createTargetZones(state.arena);
+        state.collisionEffects = [];
     }
 
     /**
@@ -255,6 +282,77 @@
     }
 
     /**
+     * Spawns a visual expanding ring effect at a collision point.
+     */
+    function spawnCollisionEffect(x, y, color) {
+        state.collisionEffects.push({
+            x,
+            y,
+            radius: 4,
+            maxRadius: 26,
+            alpha: 0.9,
+            color
+        });
+    }
+
+    /**
+     * Updates active collision visual effects.
+     */
+    function updateCollisionEffects(dtSeconds) {
+        for (let i = state.collisionEffects.length - 1; i >= 0; i -= 1) {
+            const fx = state.collisionEffects[i];
+            fx.radius += 75 * dtSeconds;
+            fx.alpha -= 2.4 * dtSeconds;
+            if (fx.alpha <= 0 || fx.radius >= fx.maxRadius) {
+                state.collisionEffects.splice(i, 1);
+            }
+        }
+    }
+
+    /**
+     * Resolves elastic collision between the particle and a solid circular object.
+     */
+    function resolveCircleCollision(particle, circle, effectColor) {
+        const dx = particle.x - circle.x;
+        const dy = particle.y - circle.y;
+        const dist = Math.hypot(dx, dy);
+        const minDist = particle.radius + circle.radius;
+
+        if (dist >= minDist || dist < 0.0001) {
+            return false;
+        }
+
+        const nx = dx / dist;
+        const ny = dy / dist;
+        particle.x = circle.x + nx * minDist;
+        particle.y = circle.y + ny * minDist;
+
+        const dot = particle.vx * nx + particle.vy * ny;
+        if (dot < 0) {
+            const restitution = 0.92;
+            particle.vx -= (1 + restitution) * dot * nx;
+            particle.vy -= (1 + restitution) * dot * ny;
+            spawnCollisionEffect(circle.x + nx * circle.radius, circle.y + ny * circle.radius, effectColor);
+        }
+        return true;
+    }
+
+    /**
+     * Checks whether the particle has entered any target zone.
+     */
+    function checkTargetZones(particle, zones) {
+        for (const zone of zones) {
+            if (zone.reached) continue;
+            const dist = Math.hypot(particle.x - zone.x, particle.y - zone.y);
+            if (dist <= zone.radius + particle.radius * 0.5) {
+                zone.reached = true;
+                state.hud.score += 100;
+                spawnCollisionEffect(zone.x, zone.y, zone.color);
+            }
+        }
+    }
+
+    /**
      * Updates the moving energy particle position and keeps it inside the arena.
      * @param {number} dtSeconds
      */
@@ -289,7 +387,18 @@
             const dot = particle.vx * nx + particle.vy * ny;
             particle.vx -= 2 * dot * nx;
             particle.vy -= 2 * dot * ny;
+            spawnCollisionEffect(centerX + nx * radius, centerY + ny * radius, "#38bdf8");
         }
+
+        for (const obstacle of state.obstacles) {
+            resolveCircleCollision(particle, obstacle, "#94a3b8");
+        }
+
+        for (const src of state.gravitySources) {
+            resolveCircleCollision(particle, src, src.color);
+        }
+
+        checkTargetZones(particle, state.targetZones);
     }
 
     /**
@@ -484,6 +593,42 @@
 
             ctx.strokeStyle = src.color;
             ctx.lineWidth = 2.5;
+            ctx.stroke();
+            ctx.restore();
+        }
+    }
+
+    /**
+     * Draws solid circular obstacles.
+     */
+    function drawObstacles(ctx, obstacles) {
+        for (const obs of obstacles) {
+            ctx.save();
+            ctx.shadowColor = obs.glow;
+            ctx.shadowBlur = 10;
+            ctx.fillStyle = "#1e293b";
+            ctx.beginPath();
+            ctx.arc(obs.x, obs.y, obs.radius, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = obs.color;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.restore();
+        }
+    }
+
+    /**
+     * Draws expanding collision ring effects.
+     */
+    function drawCollisionEffects(ctx, effects) {
+        for (const fx of effects) {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, fx.alpha);
+            ctx.strokeStyle = fx.color;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(fx.x, fx.y, fx.radius, 0, Math.PI * 2);
             ctx.stroke();
             ctx.restore();
         }
@@ -802,6 +947,7 @@
         if (!state.hud.paused) {
             updateParticles(dtSeconds);
             updateEnergyParticle(dtSeconds);
+            updateCollisionEffects(dtSeconds);
             state.hud.timeRemaining = Math.max(0, state.hud.timeRemaining - dtSeconds);
         }
         updateHud();
@@ -824,7 +970,9 @@
         drawArenaBounds(ctx, arena, time);
         drawGravityWell(ctx, arena.centerX, arena.centerY, time);
         drawTargetZones(ctx, targetZones, time);
+        drawObstacles(ctx, state.obstacles);
         drawGravitySources(ctx, gravitySources, time);
+        drawCollisionEffects(ctx, state.collisionEffects);
         drawPlacementIndicator(ctx, state.pointer);
         drawEnergyParticle(ctx, energyParticle);
 
