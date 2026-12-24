@@ -76,6 +76,7 @@
             timer: 0
         },
         hud: {
+            mode: "start",
             level: 1,
             score: 0,
             hits: 0,
@@ -83,7 +84,7 @@
             challengeIndex: 0,
             levelComplete: false,
             timeRemaining: 60,
-            paused: false
+            paused: true
         },
         session: {
             level1Completed: false,
@@ -103,9 +104,12 @@
             restartBtn: null,
             tutorialTitle: null,
             tutorialText: null,
-            completeOverlay: null,
-            completeStats: null,
-            nextLevelBtn: null
+            overlay: null,
+            overlayBadge: null,
+            overlayTitle: null,
+            overlayStats: null,
+            overlayPrimaryBtn: null,
+            overlaySecondaryBtn: null
         },
         audio: {
             ctx: null,
@@ -1377,11 +1381,56 @@
     }
 
     /**
+     * Shows the unified game-state overlay for start, pause, victory, or game-over.
+     */
+    function showOverlay(mode, badge, title, stats, primaryLabel, showSecondary = false) {
+        state.hud.mode = mode;
+        state.hud.paused = true;
+        if (state.hudElements.overlayBadge) state.hudElements.overlayBadge.textContent = badge;
+        if (state.hudElements.overlayTitle) state.hudElements.overlayTitle.textContent = title;
+        if (state.hudElements.overlayStats) state.hudElements.overlayStats.textContent = stats;
+        if (state.hudElements.overlayPrimaryBtn) state.hudElements.overlayPrimaryBtn.textContent = primaryLabel;
+        if (state.hudElements.overlaySecondaryBtn) {
+            state.hudElements.overlaySecondaryBtn.classList.toggle("hidden", !showSecondary);
+        }
+        if (state.hudElements.overlay) {
+            state.hudElements.overlay.classList.remove("hidden");
+        }
+        updateHud();
+    }
+
+    function hideOverlay() {
+        state.hud.mode = "playing";
+        state.hud.paused = false;
+        if (state.hudElements.overlay) {
+            state.hudElements.overlay.classList.add("hidden");
+        }
+        updateHud();
+    }
+
+    /**
+     * Triggers the game-over state on timeout or too many missed particles.
+     */
+    function triggerGameOver(reason) {
+        if (state.hud.mode === "gameover") {
+            return;
+        }
+        const total = state.session.totalScore + state.hud.score;
+        showOverlay(
+            "gameover",
+            "MISSION FAILED",
+            "GAME OVER",
+            `${reason} | Final Score: ${total} | Hits: ${state.hud.hits} | Missed: ${state.hud.missed}`,
+            "PLAY AGAIN",
+            false
+        );
+    }
+
+    /**
      * Triggers Level 1 completion animation, score calculation, and overlay.
      */
     function completeLevelOne() {
         state.hud.levelComplete = true;
-        state.hud.paused = true;
 
         const timeBonus = Math.max(0, Math.ceil(state.hud.timeRemaining) * 5);
         const accuracyBonus = calculateAccuracyBonus(state.hud.hits, state.hud.missed);
@@ -1403,17 +1452,14 @@
             );
         }
 
-        if (state.hudElements.completeStats) {
-            state.hudElements.completeStats.textContent =
-                `Level 1 Score: ${finalScore} | Time: +${timeBonus} | Accuracy: +${accuracyBonus} | Hits: ${state.hud.hits}/${state.hud.hits + state.hud.missed}`;
-        }
-        if (state.hudElements.nextLevelBtn) {
-            state.hudElements.nextLevelBtn.textContent = "PROCEED TO LEVEL 2";
-        }
-        if (state.hudElements.completeOverlay) {
-            state.hudElements.completeOverlay.classList.remove("hidden");
-        }
-        updateHud();
+        showOverlay(
+            "level1_victory",
+            "SECTOR CLEARED",
+            "LEVEL 1 COMPLETE",
+            `Level 1 Score: ${finalScore} | Time: +${timeBonus} | Accuracy: +${accuracyBonus}`,
+            "PROCEED TO LEVEL 2",
+            true
+        );
     }
 
     /**
@@ -1421,7 +1467,6 @@
      */
     function completeLevelTwo() {
         state.hud.levelComplete = true;
-        state.hud.paused = true;
 
         const timeBonus = Math.max(0, Math.ceil(state.hud.timeRemaining) * 5);
         const accuracyBonus = calculateAccuracyBonus(state.hud.hits, state.hud.missed);
@@ -1442,17 +1487,14 @@
             );
         }
 
-        if (state.hudElements.completeStats) {
-            state.hudElements.completeStats.textContent =
-                `Level 2 Score: ${finalScore} | Final Session Score: ${state.session.totalScore} | Accuracy: +${accuracyBonus}`;
-        }
-        if (state.hudElements.nextLevelBtn) {
-            state.hudElements.nextLevelBtn.textContent = "PLAY AGAIN";
-        }
-        if (state.hudElements.completeOverlay) {
-            state.hudElements.completeOverlay.classList.remove("hidden");
-        }
-        updateHud();
+        showOverlay(
+            "level2_victory",
+            "CAMPAIGN COMPLETE",
+            "LEVEL 2 VICTORY",
+            `Level 2 Score: ${finalScore} | Final Session Score: ${state.session.totalScore} | Accuracy: +${accuracyBonus}`,
+            "PLAY AGAIN",
+            false
+        );
     }
 
     /**
@@ -1467,17 +1509,13 @@
         state.hud.hits = 0;
         state.hud.missed = 0;
         state.hud.timeRemaining = 60;
-        state.hud.paused = false;
         state.targetZones = createTargetZones(state.arena, 0);
         state.obstacles = createObstacles(state.arena);
         state.hazards = [];
         state.dangerZones = [];
         state.extraParticles = [];
         state.energyParticle = createEnergyParticle(state.arena, LEVEL_1_CHALLENGES[0].particleSpeed);
-        if (state.hudElements.completeOverlay) {
-            state.hudElements.completeOverlay.classList.add("hidden");
-        }
-        updateHud();
+        hideOverlay();
     }
 
     /**
@@ -1596,8 +1634,11 @@
         if (state.hudElements.pauseBtn) {
             state.hudElements.pauseBtn.addEventListener("click", () => {
                 playButtonSound();
-                state.hud.paused = !state.hud.paused;
-                updateHud();
+                if (state.hud.mode === "playing") {
+                    showOverlay("paused", "SYSTEM PAUSED", "GAME PAUSED", "Take a moment to plan your gravity field.", "RESUME", true);
+                } else if (state.hud.mode === "paused") {
+                    hideOverlay();
+                }
             });
         }
 
@@ -1608,34 +1649,37 @@
             });
         }
 
-        if (state.hudElements.nextLevelBtn) {
-            state.hudElements.nextLevelBtn.addEventListener("click", () => {
+        if (state.hudElements.overlayPrimaryBtn) {
+            state.hudElements.overlayPrimaryBtn.addEventListener("click", () => {
                 playButtonSound();
-                if (state.session.level2Completed) {
+                const mode = state.hud.mode;
+                if (mode === "start" || mode === "paused") {
+                    hideOverlay();
+                } else if (mode === "level1_victory" && state.session.level2Unlocked) {
+                    state.hud.level = 2;
+                    state.hud.levelComplete = false;
+                    state.hud.score = 0;
+                    state.hud.hits = 0;
+                    state.hud.missed = 0;
+                    state.hud.timeRemaining = 60;
+                    state.obstacles = createLevel2Obstacles(state.arena);
+                    state.hazards = createLevel2Hazards(state.arena);
+                    state.dangerZones = createLevel2DangerZones(state.arena);
+                    state.targetZones = createLevel2Targets(state.arena);
+                    state.energyParticle = createEnergyParticle(state.arena, 1.55);
+                    state.extraParticles = [createEnergyParticle(state.arena, 1.35)];
+                    state.extraParticles[0].vy *= -1;
+                    hideOverlay();
+                } else {
                     resetRound();
-                    return;
                 }
-                if (!state.session.level2Unlocked) {
-                    return;
-                }
-                state.hud.level = 2;
-                state.hud.levelComplete = false;
-                state.hud.paused = false;
-                state.hud.score = 0;
-                state.hud.hits = 0;
-                state.hud.missed = 0;
-                state.hud.timeRemaining = 60;
-                state.obstacles = createLevel2Obstacles(state.arena);
-                state.hazards = createLevel2Hazards(state.arena);
-                state.dangerZones = createLevel2DangerZones(state.arena);
-                state.targetZones = createLevel2Targets(state.arena);
-                state.energyParticle = createEnergyParticle(state.arena, 1.55);
-                state.extraParticles = [createEnergyParticle(state.arena, 1.35)];
-                state.extraParticles[0].vy *= -1;
-                if (state.hudElements.completeOverlay) {
-                    state.hudElements.completeOverlay.classList.add("hidden");
-                }
-                updateHud();
+            });
+        }
+
+        if (state.hudElements.overlaySecondaryBtn) {
+            state.hudElements.overlaySecondaryBtn.addEventListener("click", () => {
+                playButtonSound();
+                resetRound();
             });
         }
     }
@@ -1655,10 +1699,10 @@
             updateEnergyParticle(dtSeconds);
             updateCollisionEffects(dtSeconds);
             state.hud.timeRemaining = Math.max(0, state.hud.timeRemaining - dtSeconds);
-            if (state.hud.level >= 2 && state.hud.timeRemaining <= 0) {
-                showFeedback("TIME EXPIRED - RESETTING", "#f87171");
-                state.hud.timeRemaining = 60;
-                state.hud.score = Math.max(0, state.hud.score - 50);
+            if (state.hud.timeRemaining <= 0) {
+                triggerGameOver("Time expired");
+            } else if (state.hud.missed >= 5) {
+                triggerGameOver("Too many particles lost");
             }
         }
         if (state.feedback.timer > 0) {
@@ -1724,9 +1768,12 @@
         state.hudElements.restartBtn = document.getElementById("btn-restart");
         state.hudElements.tutorialTitle = document.getElementById("tutorial-title");
         state.hudElements.tutorialText = document.getElementById("tutorial-text");
-        state.hudElements.completeOverlay = document.getElementById("level-complete-overlay");
-        state.hudElements.completeStats = document.getElementById("complete-stats");
-        state.hudElements.nextLevelBtn = document.getElementById("btn-next-level");
+        state.hudElements.overlay = document.getElementById("game-overlay");
+        state.hudElements.overlayBadge = document.getElementById("overlay-badge");
+        state.hudElements.overlayTitle = document.getElementById("overlay-title");
+        state.hudElements.overlayStats = document.getElementById("overlay-stats");
+        state.hudElements.overlayPrimaryBtn = document.getElementById("btn-overlay-primary");
+        state.hudElements.overlaySecondaryBtn = document.getElementById("btn-overlay-secondary");
 
         resizeCanvas();
         bindControls();

@@ -46,12 +46,15 @@
                 <p id="tutorial-title">LEVEL 1 // CHALLENGE 1/3</p>
                 <span id="tutorial-text">Place or drag gravity sources to curve the particle into the emerald target.</span>
             </div>
-            <div class="level-complete-overlay hidden" id="level-complete-overlay" role="dialog" aria-label="Level 1 Complete">
+            <div class="level-complete-overlay" id="game-overlay" role="dialog" aria-label="Game Status">
                 <div class="complete-card">
-                    <span class="complete-badge">SECTOR CLEARED</span>
-                    <h2>LEVEL 1 COMPLETE</h2>
-                    <p class="complete-stats" id="complete-stats">Score: 0 | Time Bonus: 0</p>
-                    <button type="button" class="hud-btn hud-btn-accent" id="btn-next-level">PROCEED TO LEVEL 2</button>
+                    <span class="complete-badge" id="overlay-badge">SECTOR 0410</span>
+                    <h2 id="overlay-title">GRAVITY WELL</h2>
+                    <p class="complete-stats" id="overlay-stats">Curve energy particles into emerald targets using gravity sources.</p>
+                    <div class="hud-actions">
+                        <button type="button" class="hud-btn hud-btn-accent" id="btn-overlay-primary">START MISSION</button>
+                        <button type="button" class="hud-btn hidden" id="btn-overlay-secondary">RESTART</button>
+                    </div>
                 </div>
             </div>
         </section>
