@@ -13,9 +13,29 @@
                 <span class="hud-code">G0410</span>
                 <h1 class="hud-title">GRAVITY WELL</h1>
             </div>
-            <div class="hud-status">
-                <span class="status-dot" aria-hidden="true"></span>
-                <span>SYSTEM ONLINE</span>
+
+            <div class="hud-stats" aria-label="Game status">
+                <div class="hud-stat">
+                    <span class="stat-label">LEVEL</span>
+                    <span class="stat-value" id="hud-level">1</span>
+                </div>
+                <div class="hud-stat">
+                    <span class="stat-label">SCORE</span>
+                    <span class="stat-value" id="hud-score">0</span>
+                </div>
+                <div class="hud-stat">
+                    <span class="stat-label">TIME</span>
+                    <span class="stat-value" id="hud-time">60s</span>
+                </div>
+                <div class="hud-stat">
+                    <span class="stat-label">SOURCES</span>
+                    <span class="stat-value" id="hud-sources">0</span>
+                </div>
+            </div>
+
+            <div class="hud-actions">
+                <button type="button" class="hud-btn" id="btn-pause">PAUSE</button>
+                <button type="button" class="hud-btn hud-btn-accent" id="btn-restart">RESTART</button>
             </div>
         </header>
 
@@ -26,6 +46,15 @@
                 <span>2D Canvas Environment Initialized</span>
             </div>
         </section>
+
+        <footer class="instructions-panel" aria-label="Controls and instructions">
+            <span><strong>L-CLICK</strong> Place / Drag Source</span>
+            <span><strong>R-CLICK</strong> Remove Source</span>
+            <span><strong>1 / 2</strong> Attract / Repel</span>
+            <span><strong>DEL</strong> Undo</span>
+            <span><strong>C</strong> Clear</span>
+            <span><strong>R</strong> Reset</span>
+        </footer>
     </main>
 
     <script src="game.js"></script>

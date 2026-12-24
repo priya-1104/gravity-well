@@ -37,6 +37,20 @@
         },
         draggedSource: null,
         selectedType: "attract",
+        hud: {
+            level: 1,
+            score: 0,
+            timeRemaining: 60,
+            paused: false
+        },
+        hudElements: {
+            level: null,
+            score: null,
+            time: null,
+            sources: null,
+            pauseBtn: null,
+            restartBtn: null
+        },
         animationId: null
     };
 
@@ -581,6 +595,39 @@
     }
 
     /**
+     * Updates HUD DOM elements with current game state.
+     */
+    function updateHud() {
+        const { hud, hudElements, gravitySources } = state;
+        if (hudElements.level) {
+            hudElements.level.textContent = String(hud.level);
+        }
+        if (hudElements.score) {
+            hudElements.score.textContent = String(hud.score);
+        }
+        if (hudElements.time) {
+            hudElements.time.textContent = `${Math.max(0, Math.ceil(hud.timeRemaining))}s`;
+        }
+        if (hudElements.sources) {
+            hudElements.sources.textContent = String(gravitySources.length);
+        }
+        if (hudElements.pauseBtn) {
+            hudElements.pauseBtn.textContent = hud.paused ? "RESUME" : "PAUSE";
+        }
+    }
+
+    /**
+     * Resets the current round state (sources, particle, timer, pause).
+     */
+    function resetRound() {
+        state.gravitySources = createGravitySources(state.arena);
+        state.energyParticle = createEnergyParticle(state.arena);
+        state.hud.timeRemaining = 60;
+        state.hud.paused = false;
+        updateHud();
+    }
+
+    /**
      * Attaches mouse and keyboard controls for gravity source management.
      */
     function bindControls() {
@@ -641,18 +688,30 @@
 
         window.addEventListener("keydown", (event) => {
             if (event.key === "r" || event.key === "R") {
-                state.gravitySources = createGravitySources(state.arena);
-                state.energyParticle = createEnergyParticle(state.arena);
+                resetRound();
             } else if (event.key === "c" || event.key === "C") {
                 state.gravitySources = [];
+                updateHud();
             } else if (event.key === "Backspace" || event.key === "Delete") {
                 state.gravitySources.pop();
+                updateHud();
             } else if (event.key === "1") {
                 state.selectedType = "attract";
             } else if (event.key === "2") {
                 state.selectedType = "repel";
             }
         });
+
+        if (state.hudElements.pauseBtn) {
+            state.hudElements.pauseBtn.addEventListener("click", () => {
+                state.hud.paused = !state.hud.paused;
+                updateHud();
+            });
+        }
+
+        if (state.hudElements.restartBtn) {
+            state.hudElements.restartBtn.addEventListener("click", resetRound);
+        }
     }
 
     /**
@@ -663,8 +722,12 @@
         const dtSeconds = state.lastTime ? Math.min(0.05, (time - state.lastTime) / 1000) : 0;
         state.lastTime = time;
 
-        updateParticles(dtSeconds);
-        updateEnergyParticle(dtSeconds);
+        if (!state.hud.paused) {
+            updateParticles(dtSeconds);
+            updateEnergyParticle(dtSeconds);
+            state.hud.timeRemaining = Math.max(0, state.hud.timeRemaining - dtSeconds);
+        }
+        updateHud();
 
         const {
             ctx,
@@ -707,8 +770,16 @@
             return;
         }
 
+        state.hudElements.level = document.getElementById("hud-level");
+        state.hudElements.score = document.getElementById("hud-score");
+        state.hudElements.time = document.getElementById("hud-time");
+        state.hudElements.sources = document.getElementById("hud-sources");
+        state.hudElements.pauseBtn = document.getElementById("btn-pause");
+        state.hudElements.restartBtn = document.getElementById("btn-restart");
+
         resizeCanvas();
         bindControls();
+        updateHud();
         window.addEventListener("resize", resizeCanvas);
         state.animationId = window.requestAnimationFrame(render);
     }

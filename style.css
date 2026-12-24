@@ -40,8 +40,10 @@ body {
 .hud-bar {
     width: min(100%, 1100px);
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
+    gap: 0.75rem;
     padding: 0.65rem 1rem;
     background: var(--bg-panel);
     border: 1px solid var(--border-neon);
@@ -72,21 +74,78 @@ body {
     letter-spacing: 0.18em;
 }
 
-.hud-status {
+.hud-stats {
     display: flex;
     align-items: center;
-    gap: 0.45rem;
-    font-size: 0.75rem;
-    letter-spacing: 0.12em;
+    gap: 1.1rem;
+}
+
+.hud-stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 54px;
+}
+
+.stat-label {
+    font-size: 0.65rem;
+    letter-spacing: 0.14em;
     color: var(--text-muted);
 }
 
-.status-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--accent-cyan);
-    box-shadow: 0 0 10px var(--accent-cyan);
+.stat-value {
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--accent-cyan);
+    font-variant-numeric: tabular-nums;
+}
+
+.hud-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.hud-btn {
+    cursor: pointer;
+    padding: 0.4rem 0.75rem;
+    border-radius: 6px;
+    border: 1px solid var(--border-neon);
+    background: rgba(15, 23, 42, 0.9);
+    color: var(--text-primary);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.hud-btn:hover {
+    border-color: var(--accent-cyan);
+    background: rgba(56, 189, 248, 0.15);
+}
+
+.hud-btn-accent {
+    border-color: rgba(129, 140, 248, 0.55);
+}
+
+.instructions-panel {
+    width: min(100%, 1100px);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem 1.25rem;
+    padding: 0.5rem 1rem;
+    background: var(--bg-panel);
+    border: 1px solid rgba(129, 140, 248, 0.28);
+    border-radius: 8px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+.instructions-panel strong {
+    color: var(--accent-cyan);
+    letter-spacing: 0.06em;
 }
 
 .canvas-container {
