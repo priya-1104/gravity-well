@@ -54,6 +54,7 @@
         hud: {
             level: 1,
             score: 0,
+            missed: 0,
             timeRemaining: 60,
             paused: false
         },
@@ -349,12 +350,14 @@
      */
     function checkTargetZones(particle, zones) {
         for (const zone of zones) {
-            if (zone.reached) continue;
             const dist = Math.hypot(particle.x - zone.x, particle.y - zone.y);
             if (dist <= zone.radius + particle.radius * 0.5) {
-                zone.reached = true;
                 state.hud.score += 100;
+                state.hud.level = Math.floor(state.hud.score / 300) + 1;
                 spawnCollisionEffect(zone.x, zone.y, zone.color);
+                showFeedback("TARGET HIT +100", "#34d399");
+                state.energyParticle = createEnergyParticle(state.arena);
+                return;
             }
         }
     }
@@ -388,13 +391,11 @@
         if (dist > maxDist && dist > 0) {
             const nx = dx / dist;
             const ny = dy / dist;
-            particle.x = centerX + nx * maxDist;
-            particle.y = centerY + ny * maxDist;
-
-            const dot = particle.vx * nx + particle.vy * ny;
-            particle.vx -= 2 * dot * nx;
-            particle.vy -= 2 * dot * ny;
-            spawnCollisionEffect(centerX + nx * radius, centerY + ny * radius, "#38bdf8");
+            spawnCollisionEffect(centerX + nx * radius, centerY + ny * radius, "#f87171");
+            state.hud.missed += 1;
+            showFeedback(`PARTICLE MISSED (${state.hud.missed})`, "#f87171");
+            state.energyParticle = createEnergyParticle(state.arena);
+            return;
         }
 
         for (const obstacle of state.obstacles) {
@@ -902,6 +903,10 @@
     function resetRound() {
         state.gravitySources = createGravitySources(state.arena);
         state.energyParticle = createEnergyParticle(state.arena);
+        state.targetZones = createTargetZones(state.arena);
+        state.hud.level = 1;
+        state.hud.score = 0;
+        state.hud.missed = 0;
         state.hud.timeRemaining = 60;
         state.hud.paused = false;
         updateHud();
