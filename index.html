@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>G0410: Gravity Well</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main class="game-shell">
+        <header class="hud-bar">
+            <div class="hud-brand">
+                <span class="hud-code">G0410</span>
+                <h1 class="hud-title">GRAVITY WELL</h1>
+            </div>
+            <div class="hud-status">
+                <span class="status-dot" aria-hidden="true"></span>
+                <span>SYSTEM ONLINE</span>
+            </div>
+        </header>
+
+        <section class="canvas-container" id="game-container" aria-label="Gravity Well 2D Canvas">
+            <canvas id="game-canvas"></canvas>
+            <div class="overlay-hint" id="overlay-hint">
+                <p>GRAVITY WELL // SECTOR 0410</p>
+                <span>2D Canvas Environment Initialized</span>
+            </div>
+        </section>
+    </main>
+
+    <script src="game.js"></script>
+</body>
+</html>
