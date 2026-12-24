@@ -200,10 +200,13 @@ body {
     background: rgba(2, 4, 10, 0.78);
     backdrop-filter: blur(6px);
     z-index: 10;
+    opacity: 1;
+    transition: opacity 0.25s ease;
 }
 
 .level-complete-overlay.hidden {
     display: none;
+    opacity: 0;
 }
 
 .complete-card {

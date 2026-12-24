@@ -839,6 +839,18 @@
         ctx.arc(centerX, centerY, coreRadius * 1.9, 0, Math.PI * 2);
         ctx.stroke();
 
+        // Rotating energy accretion ring
+        ctx.save();
+        ctx.translate(centerX, centerY);
+        ctx.rotate(-time * 0.0008);
+        ctx.setLineDash([8, 12]);
+        ctx.strokeStyle = "rgba(129, 140, 248, 0.55)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, coreRadius * 1.45, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
         ctx.save();
         ctx.shadowColor = "#38bdf8";
         ctx.shadowBlur = 16;
@@ -1017,10 +1029,21 @@
             ctx.arc(zone.x, zone.y, zone.radius + pulse, 0, Math.PI * 2);
             ctx.stroke();
 
-            ctx.fillStyle = "rgba(52, 211, 153, 0.14)";
+            ctx.fillStyle = zone.reached ? "rgba(52, 211, 153, 0.35)" : "rgba(52, 211, 153, 0.14)";
             ctx.beginPath();
             ctx.arc(zone.x, zone.y, zone.radius * 0.72, 0, Math.PI * 2);
             ctx.fill();
+
+            ctx.save();
+            ctx.translate(zone.x, zone.y);
+            ctx.rotate(time * 0.0012);
+            ctx.setLineDash([4, 6]);
+            ctx.strokeStyle = "rgba(110, 231, 183, 0.75)";
+            ctx.lineWidth = 1.25;
+            ctx.beginPath();
+            ctx.arc(0, 0, zone.radius * 0.55, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
 
             ctx.fillStyle = zone.color;
             ctx.beginPath();
