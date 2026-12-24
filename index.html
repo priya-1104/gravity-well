@@ -42,8 +42,16 @@
         <section class="canvas-container" id="game-container" aria-label="Gravity Well 2D Canvas">
             <canvas id="game-canvas"></canvas>
             <div class="overlay-hint" id="overlay-hint">
-                <p>GRAVITY WELL // SECTOR 0410</p>
-                <span>2D Canvas Environment Initialized</span>
+                <p id="tutorial-title">LEVEL 1 // CHALLENGE 1/3</p>
+                <span id="tutorial-text">Place or drag gravity sources to curve the particle into the emerald target.</span>
+            </div>
+            <div class="level-complete-overlay hidden" id="level-complete-overlay" role="dialog" aria-label="Level 1 Complete">
+                <div class="complete-card">
+                    <span class="complete-badge">SECTOR CLEARED</span>
+                    <h2>LEVEL 1 COMPLETE</h2>
+                    <p class="complete-stats" id="complete-stats">Score: 0 | Time Bonus: 0</p>
+                    <button type="button" class="hud-btn hud-btn-accent" id="btn-next-level">PROCEED TO LEVEL 2</button>
+                </div>
             </div>
         </section>
 

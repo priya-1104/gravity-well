@@ -16,6 +16,27 @@
         maxGravitySources: 5
     };
 
+    const LEVEL_1_CHALLENGES = [
+        {
+            title: "LEVEL 1 // CHALLENGE 1/3",
+            hint: "Place or drag gravity sources to curve the particle into the emerald target.",
+            targetOffset: { x: 0.62, y: -0.32 },
+            particleSpeed: 1.0
+        },
+        {
+            title: "LEVEL 1 // CHALLENGE 2/3",
+            hint: "Faster particle! Use a second gravity source to bend the trajectory.",
+            targetOffset: { x: -0.55, y: -0.42 },
+            particleSpeed: 1.25
+        },
+        {
+            title: "LEVEL 1 // CHALLENGE 3/3",
+            hint: "Final challenge: navigate around the obstacles to reach the lower target.",
+            targetOffset: { x: 0.58, y: 0.45 },
+            particleSpeed: 1.45
+        }
+    ];
+
     const state = {
         canvas: null,
         ctx: null,
@@ -55,6 +76,8 @@
             level: 1,
             score: 0,
             missed: 0,
+            challengeIndex: 0,
+            levelComplete: false,
             timeRemaining: 60,
             paused: false
         },
@@ -64,7 +87,12 @@
             time: null,
             sources: null,
             pauseBtn: null,
-            restartBtn: null
+            restartBtn: null,
+            tutorialTitle: null,
+            tutorialText: null,
+            completeOverlay: null,
+            completeStats: null,
+            nextLevelBtn: null
         },
         animationId: null
     };
@@ -115,12 +143,12 @@
     /**
      * Creates the main moving energy particle prepared for physics calculations.
      */
-    function createEnergyParticle(arena) {
+    function createEnergyParticle(arena, speedMultiplier = 1.0) {
         return {
             x: arena.centerX - arena.playRadius * 0.65,
             y: arena.centerY + arena.playRadius * 0.25,
-            vx: 72,
-            vy: -48,
+            vx: 72 * speedMultiplier,
+            vy: -48 * speedMultiplier,
             radius: 7,
             mass: 1,
             color: "#fbbf24",
@@ -180,14 +208,15 @@
     }
 
     /**
-     * Creates target zones inside the central playing area.
+     * Creates target zones inside the central playing area for the active challenge.
      */
-    function createTargetZones(arena) {
+    function createTargetZones(arena, challengeIndex = 0) {
         const { centerX, centerY, playRadius } = arena;
+        const challenge = LEVEL_1_CHALLENGES[challengeIndex] || LEVEL_1_CHALLENGES[0];
         return [
             {
-                x: centerX + playRadius * 0.62,
-                y: centerY - playRadius * 0.32,
+                x: centerX + playRadius * challenge.targetOffset.x,
+                y: centerY + playRadius * challenge.targetOffset.y,
                 radius: 22,
                 reached: false,
                 color: "#34d399",
@@ -353,10 +382,19 @@
             const dist = Math.hypot(particle.x - zone.x, particle.y - zone.y);
             if (dist <= zone.radius + particle.radius * 0.5) {
                 state.hud.score += 100;
-                state.hud.level = Math.floor(state.hud.score / 300) + 1;
                 spawnCollisionEffect(zone.x, zone.y, zone.color);
                 showFeedback("TARGET HIT +100", "#34d399");
-                state.energyParticle = createEnergyParticle(state.arena);
+
+                if (state.hud.level === 1 && state.hud.challengeIndex < LEVEL_1_CHALLENGES.length - 1) {
+                    state.hud.challengeIndex += 1;
+                    const nextChallenge = LEVEL_1_CHALLENGES[state.hud.challengeIndex];
+                    state.targetZones = createTargetZones(state.arena, state.hud.challengeIndex);
+                    state.energyParticle = createEnergyParticle(state.arena, nextChallenge.particleSpeed);
+                } else if (state.hud.level === 1 && !state.hud.levelComplete) {
+                    completeLevelOne();
+                } else {
+                    state.energyParticle = createEnergyParticle(state.arena, 1.35);
+                }
                 return;
             }
         }
@@ -895,6 +933,42 @@
         if (hudElements.pauseBtn) {
             hudElements.pauseBtn.textContent = hud.paused ? "RESUME" : "PAUSE";
         }
+        if (hudElements.tutorialTitle && hudElements.tutorialText) {
+            const challenge = LEVEL_1_CHALLENGES[hud.challengeIndex] || LEVEL_1_CHALLENGES[0];
+            hudElements.tutorialTitle.textContent = hud.level === 1 ? challenge.title : `LEVEL ${hud.level} // FREEPLAY`;
+            hudElements.tutorialText.textContent = hud.level === 1 ? challenge.hint : "Guide particles into the target zone.";
+        }
+    }
+
+    /**
+     * Triggers Level 1 completion animation, score calculation, and overlay.
+     */
+    function completeLevelOne() {
+        state.hud.levelComplete = true;
+        state.hud.paused = true;
+
+        const timeBonus = Math.max(0, Math.ceil(state.hud.timeRemaining) * 5);
+        const missPenalty = state.hud.missed * 20;
+        const finalScore = Math.max(0, state.hud.score + timeBonus - missPenalty);
+        state.hud.score = finalScore;
+
+        for (let i = 0; i < 6; i += 1) {
+            const angle = (i / 6) * Math.PI * 2;
+            spawnCollisionEffect(
+                state.arena.centerX + Math.cos(angle) * 40,
+                state.arena.centerY + Math.sin(angle) * 40,
+                "#34d399"
+            );
+        }
+
+        if (state.hudElements.completeStats) {
+            state.hudElements.completeStats.textContent =
+                `Final Score: ${finalScore} (Time Bonus: +${timeBonus}, Misses: -${missPenalty})`;
+        }
+        if (state.hudElements.completeOverlay) {
+            state.hudElements.completeOverlay.classList.remove("hidden");
+        }
+        updateHud();
     }
 
     /**
@@ -902,13 +976,18 @@
      */
     function resetRound() {
         state.gravitySources = createGravitySources(state.arena);
-        state.energyParticle = createEnergyParticle(state.arena);
-        state.targetZones = createTargetZones(state.arena);
+        state.hud.challengeIndex = 0;
+        state.hud.levelComplete = false;
         state.hud.level = 1;
         state.hud.score = 0;
         state.hud.missed = 0;
         state.hud.timeRemaining = 60;
         state.hud.paused = false;
+        state.targetZones = createTargetZones(state.arena, 0);
+        state.energyParticle = createEnergyParticle(state.arena, LEVEL_1_CHALLENGES[0].particleSpeed);
+        if (state.hudElements.completeOverlay) {
+            state.hudElements.completeOverlay.classList.add("hidden");
+        }
         updateHud();
     }
 
@@ -1017,6 +1096,21 @@
         if (state.hudElements.restartBtn) {
             state.hudElements.restartBtn.addEventListener("click", resetRound);
         }
+
+        if (state.hudElements.nextLevelBtn) {
+            state.hudElements.nextLevelBtn.addEventListener("click", () => {
+                state.hud.level = 2;
+                state.hud.levelComplete = false;
+                state.hud.paused = false;
+                state.hud.timeRemaining = 60;
+                state.targetZones = createTargetZones(state.arena, 1);
+                state.energyParticle = createEnergyParticle(state.arena, 1.35);
+                if (state.hudElements.completeOverlay) {
+                    state.hudElements.completeOverlay.classList.add("hidden");
+                }
+                updateHud();
+            });
+        }
     }
 
     /**
@@ -1088,6 +1182,11 @@
         state.hudElements.sources = document.getElementById("hud-sources");
         state.hudElements.pauseBtn = document.getElementById("btn-pause");
         state.hudElements.restartBtn = document.getElementById("btn-restart");
+        state.hudElements.tutorialTitle = document.getElementById("tutorial-title");
+        state.hudElements.tutorialText = document.getElementById("tutorial-text");
+        state.hudElements.completeOverlay = document.getElementById("level-complete-overlay");
+        state.hudElements.completeStats = document.getElementById("complete-stats");
+        state.hudElements.nextLevelBtn = document.getElementById("btn-next-level");
 
         resizeCanvas();
         bindControls();
