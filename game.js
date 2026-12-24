@@ -98,6 +98,7 @@
             score: null,
             time: null,
             sources: null,
+            soundBtn: null,
             pauseBtn: null,
             restartBtn: null,
             tutorialTitle: null,
@@ -105,6 +106,13 @@
             completeOverlay: null,
             completeStats: null,
             nextLevelBtn: null
+        },
+        audio: {
+            ctx: null,
+            masterGain: null,
+            bgmStarted: false,
+            enabled: true,
+            lastPlayed: {}
         },
         animationId: null
     };
@@ -497,6 +505,7 @@
             particle.vx -= (1 + restitution) * dot * nx;
             particle.vy -= (1 + restitution) * dot * ny;
             spawnCollisionEffect(circle.x + nx * circle.radius, circle.y + ny * circle.radius, effectColor);
+            playCollisionSound();
         }
         return true;
     }
@@ -589,6 +598,7 @@
                 state.hud.score += 100;
                 state.hud.hits += 1;
                 spawnCollisionEffect(zone.x, zone.y, zone.color);
+                playSuccessSound();
                 showFeedback("TARGET HIT +100", "#34d399");
 
                 if (state.hud.level === 1 && state.hud.challengeIndex < LEVEL_1_CHALLENGES.length - 1) {
@@ -1215,6 +1225,115 @@
     }
 
     /**
+     * Initializes Web Audio API context and ambient background music on user gesture.
+     */
+    function ensureAudio() {
+        if (!state.audio.enabled) {
+            return null;
+        }
+        if (!state.audio.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) {
+                return null;
+            }
+            state.audio.ctx = new AudioCtx();
+            state.audio.masterGain = state.audio.ctx.createGain();
+            state.audio.masterGain.gain.value = 0.25;
+            state.audio.masterGain.connect(state.audio.ctx.destination);
+        }
+        if (state.audio.ctx.state === "suspended") {
+            state.audio.ctx.resume();
+        }
+        if (!state.audio.bgmStarted) {
+            startBackgroundMusic();
+        }
+        return state.audio.ctx;
+    }
+
+    /**
+     * Starts a subtle ambient space drone for background music.
+     */
+    function startBackgroundMusic() {
+        const ctx = state.audio.ctx;
+        if (!ctx || state.audio.bgmStarted) {
+            return;
+        }
+        state.audio.bgmStarted = true;
+
+        const filter = ctx.createBiquadFilter();
+        filter.type = "lowpass";
+        filter.frequency.value = 260;
+
+        const bgmGain = ctx.createGain();
+        bgmGain.gain.value = 0.14;
+        filter.connect(bgmGain);
+        bgmGain.connect(state.audio.masterGain);
+
+        const osc1 = ctx.createOscillator();
+        osc1.type = "sine";
+        osc1.frequency.value = 55;
+        osc1.connect(filter);
+        osc1.start();
+
+        const osc2 = ctx.createOscillator();
+        osc2.type = "triangle";
+        osc2.frequency.value = 82.41;
+        osc2.connect(filter);
+        osc2.start();
+    }
+
+    /**
+     * Plays a synthesized sound effect with cooldown to prevent overlapping spam.
+     */
+    function playSfx(startFreq, endFreq, duration, type = "sine", volume = 0.2, cooldownKey = "default", cooldownMs = 60) {
+        if (!state.audio.enabled) {
+            return;
+        }
+        const nowMs = performance.now();
+        const last = state.audio.lastPlayed[cooldownKey] || 0;
+        if (nowMs - last < cooldownMs) {
+            return;
+        }
+        state.audio.lastPlayed[cooldownKey] = nowMs;
+
+        const ctx = ensureAudio();
+        if (!ctx) {
+            return;
+        }
+
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(startFreq, now);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+
+        gain.gain.setValueAtTime(volume, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+        osc.connect(gain);
+        gain.connect(state.audio.masterGain);
+        osc.start(now);
+        osc.stop(now + duration);
+    }
+
+    function playPlaceSound() {
+        playSfx(360, 620, 0.12, "sine", 0.18, "place", 70);
+    }
+
+    function playCollisionSound() {
+        playSfx(180, 70, 0.1, "triangle", 0.2, "collision", 90);
+    }
+
+    function playSuccessSound() {
+        playSfx(523.25, 783.99, 0.22, "sine", 0.24, "success", 120);
+    }
+
+    function playButtonSound() {
+        playSfx(620, 480, 0.05, "sine", 0.12, "button", 40);
+    }
+
+    /**
      * Updates HUD DOM elements with current game state.
      */
     function updateHud() {
@@ -1230,6 +1349,9 @@
         }
         if (hudElements.sources) {
             hudElements.sources.textContent = `${gravitySources.length}/${CONFIG.maxGravitySources}`;
+        }
+        if (hudElements.soundBtn) {
+            hudElements.soundBtn.textContent = state.audio.enabled ? "SOUND: ON" : "SOUND: OFF";
         }
         if (hudElements.pauseBtn) {
             hudElements.pauseBtn.textContent = hud.paused ? "RESUME" : "PAUSE";
@@ -1409,6 +1531,7 @@
                 state.gravitySources.push(created);
                 state.selectedSource = created;
                 state.pointer.valid = false;
+                playPlaceSound();
             } else {
                 showFeedback("INVALID PLACEMENT");
             }
@@ -1453,19 +1576,41 @@
             }
         });
 
+        if (state.hudElements.soundBtn) {
+            state.hudElements.soundBtn.addEventListener("click", () => {
+                state.audio.enabled = !state.audio.enabled;
+                if (state.audio.masterGain && state.audio.ctx) {
+                    state.audio.masterGain.gain.setValueAtTime(
+                        state.audio.enabled ? 0.25 : 0,
+                        state.audio.ctx.currentTime
+                    );
+                }
+                if (state.audio.enabled) {
+                    ensureAudio();
+                    playButtonSound();
+                }
+                updateHud();
+            });
+        }
+
         if (state.hudElements.pauseBtn) {
             state.hudElements.pauseBtn.addEventListener("click", () => {
+                playButtonSound();
                 state.hud.paused = !state.hud.paused;
                 updateHud();
             });
         }
 
         if (state.hudElements.restartBtn) {
-            state.hudElements.restartBtn.addEventListener("click", resetRound);
+            state.hudElements.restartBtn.addEventListener("click", () => {
+                playButtonSound();
+                resetRound();
+            });
         }
 
         if (state.hudElements.nextLevelBtn) {
             state.hudElements.nextLevelBtn.addEventListener("click", () => {
+                playButtonSound();
                 if (state.session.level2Completed) {
                     resetRound();
                     return;
@@ -1574,6 +1719,7 @@
         state.hudElements.score = document.getElementById("hud-score");
         state.hudElements.time = document.getElementById("hud-time");
         state.hudElements.sources = document.getElementById("hud-sources");
+        state.hudElements.soundBtn = document.getElementById("btn-sound");
         state.hudElements.pauseBtn = document.getElementById("btn-pause");
         state.hudElements.restartBtn = document.getElementById("btn-restart");
         state.hudElements.tutorialTitle = document.getElementById("tutorial-title");
