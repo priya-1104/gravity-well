@@ -8,7 +8,11 @@
         arenaPadding: 36,
         wellBaseRadius: 24,
         wellPulseAmplitude: 3.5,
-        wellPulseSpeed: 0.0025
+        wellPulseSpeed: 0.0025,
+        gravityScale: 1.0,
+        gravitySoftening: 28,
+        maxAcceleration: 420,
+        maxSpeed: 320
     };
 
     const state = {
@@ -37,6 +41,7 @@
         },
         draggedSource: null,
         selectedType: "attract",
+        gravityScale: CONFIG.gravityScale,
         hud: {
             level: 1,
             score: 0,
@@ -207,6 +212,49 @@
     }
 
     /**
+     * Applies softened inverse-square gravity forces from all sources to the particle.
+     * @param {object} particle
+     * @param {Array<object>} sources
+     * @param {number} dtSeconds
+     */
+    function applyGravityForces(particle, sources, dtSeconds) {
+        if (!particle || sources.length === 0 || dtSeconds <= 0) {
+            return;
+        }
+
+        const softeningSq = CONFIG.gravitySoftening * CONFIG.gravitySoftening;
+        let ax = 0;
+        let ay = 0;
+
+        for (const src of sources) {
+            const dx = src.x - particle.x;
+            const dy = src.y - particle.y;
+            const distSq = dx * dx + dy * dy;
+            const dist = Math.sqrt(distSq);
+
+            if (dist < 0.001) {
+                continue;
+            }
+
+            const rawAccel = (src.strength * state.gravityScale * 18) / (distSq + softeningSq);
+            const clampedAccel = Math.max(-CONFIG.maxAcceleration, Math.min(CONFIG.maxAcceleration, rawAccel));
+
+            ax += (dx / dist) * clampedAccel;
+            ay += (dy / dist) * clampedAccel;
+        }
+
+        particle.vx += ax * dtSeconds;
+        particle.vy += ay * dtSeconds;
+
+        const speed = Math.hypot(particle.vx, particle.vy);
+        if (speed > CONFIG.maxSpeed) {
+            const scale = CONFIG.maxSpeed / speed;
+            particle.vx *= scale;
+            particle.vy *= scale;
+        }
+    }
+
+    /**
      * Updates the moving energy particle position and keeps it inside the arena.
      * @param {number} dtSeconds
      */
@@ -216,6 +264,8 @@
         if (!particle) {
             return;
         }
+
+        applyGravityForces(particle, state.gravitySources, dtSeconds);
 
         particle.trail.push({ x: particle.x, y: particle.y });
         if (particle.trail.length > 14) {
@@ -699,6 +749,10 @@
                 state.selectedType = "attract";
             } else if (event.key === "2") {
                 state.selectedType = "repel";
+            } else if (event.key === "ArrowUp" || event.key === "+") {
+                state.gravityScale = Math.min(3.0, +(state.gravityScale + 0.25).toFixed(2));
+            } else if (event.key === "ArrowDown" || event.key === "-") {
+                state.gravityScale = Math.max(0.25, +(state.gravityScale - 0.25).toFixed(2));
             }
         });
 
