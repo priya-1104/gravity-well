@@ -26,6 +26,9 @@
         },
         stars: [],
         particles: [],
+        energyParticle: null,
+        gravitySources: [],
+        targetZones: [],
         animationId: null
     };
 
@@ -73,6 +76,67 @@
     }
 
     /**
+     * Creates the main moving energy particle prepared for physics calculations.
+     */
+    function createEnergyParticle(arena) {
+        return {
+            x: arena.centerX - arena.playRadius * 0.65,
+            y: arena.centerY + arena.playRadius * 0.25,
+            vx: 72,
+            vy: -48,
+            radius: 7,
+            mass: 1,
+            color: "#fbbf24",
+            glow: "rgba(251, 191, 36, 0.85)",
+            trail: []
+        };
+    }
+
+    /**
+     * Creates circular gravity source objects positioned around the arena.
+     */
+    function createGravitySources(arena) {
+        const { centerX, centerY, playRadius } = arena;
+        return [
+            {
+                x: centerX - playRadius * 0.25,
+                y: centerY - playRadius * 0.35,
+                radius: 18,
+                strength: 1200,
+                type: "attract",
+                color: "#a855f7",
+                glow: "rgba(168, 85, 247, 0.65)"
+            },
+            {
+                x: centerX + playRadius * 0.3,
+                y: centerY + playRadius * 0.28,
+                radius: 20,
+                strength: 1500,
+                type: "attract",
+                color: "#ec4899",
+                glow: "rgba(236, 72, 153, 0.65)"
+            }
+        ];
+    }
+
+    /**
+     * Creates target zones inside the central playing area.
+     */
+    function createTargetZones(arena) {
+        const { centerX, centerY, playRadius } = arena;
+        return [
+            {
+                x: centerX + playRadius * 0.62,
+                y: centerY - playRadius * 0.32,
+                radius: 22,
+                reached: false,
+                color: "#34d399",
+                glow: "rgba(52, 211, 153, 0.55)"
+            }
+        ];
+    }
+
+    /**
      * Updates arena geometry and resizes the canvas with devicePixelRatio support.
      */
     function resizeCanvas() {
@@ -98,6 +162,9 @@
 
         state.stars = createStars(CONFIG.starCount, state.width, state.height);
         state.particles = createParticles(CONFIG.particleCount, state.width, state.height);
+        state.energyParticle = createEnergyParticle(state.arena);
+        state.gravitySources = createGravitySources(state.arena);
+        state.targetZones = createTargetZones(state.arena);
     }
 
     /**
@@ -114,6 +181,42 @@
             if (p.x > width) p.x = 0;
             if (p.y < 0) p.y = height;
             if (p.y > height) p.y = 0;
+        }
+    }
+
+    /**
+     * Updates the moving energy particle position and keeps it inside the arena.
+     * @param {number} dtSeconds
+     */
+    function updateEnergyParticle(dtSeconds) {
+        const particle = state.energyParticle;
+        const { centerX, centerY, radius } = state.arena;
+        if (!particle) {
+            return;
+        }
+
+        particle.trail.push({ x: particle.x, y: particle.y });
+        if (particle.trail.length > 14) {
+            particle.trail.shift();
+        }
+
+        particle.x += particle.vx * dtSeconds;
+        particle.y += particle.vy * dtSeconds;
+
+        const dx = particle.x - centerX;
+        const dy = particle.y - centerY;
+        const dist = Math.hypot(dx, dy);
+        const maxDist = radius - particle.radius - 4;
+
+        if (dist > maxDist && dist > 0) {
+            const nx = dx / dist;
+            const ny = dy / dist;
+            particle.x = centerX + nx * maxDist;
+            particle.y = centerY + ny * maxDist;
+
+            const dot = particle.vx * nx + particle.vy * ny;
+            particle.vx -= 2 * dot * nx;
+            particle.vy -= 2 * dot * ny;
         }
     }
 
@@ -138,7 +241,6 @@
         ctx.fillStyle = gradient;
         ctx.fillRect(0, 0, width, height);
 
-        // Subtle off-center nebula accent
         const nebula = ctx.createRadialGradient(
             width * 0.28,
             height * 0.3,
@@ -199,7 +301,6 @@
     function drawArenaBounds(ctx, arena, time) {
         const { centerX, centerY, radius, playRadius } = arena;
 
-        // Outer containment boundary
         ctx.save();
         ctx.shadowColor = "rgba(56, 189, 248, 0.55)";
         ctx.shadowBlur = 14;
@@ -210,7 +311,6 @@
         ctx.stroke();
         ctx.restore();
 
-        // Rotating dashed orbital ring
         ctx.save();
         ctx.translate(centerX, centerY);
         ctx.rotate(time * 0.00012);
@@ -222,7 +322,6 @@
         ctx.stroke();
         ctx.restore();
 
-        // Central playing area ring
         ctx.save();
         ctx.strokeStyle = "rgba(56, 189, 248, 0.22)";
         ctx.lineWidth = 1.5;
@@ -231,7 +330,6 @@
         ctx.stroke();
         ctx.restore();
 
-        // Cardinal boundary markers
         const markerCount = 8;
         ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
         ctx.lineWidth = 1.5;
@@ -291,6 +389,97 @@
     }
 
     /**
+     * Draws circular gravity source objects.
+     */
+    function drawGravitySources(ctx, sources, time) {
+        for (const src of sources) {
+            const pulse = Math.sin(time * 0.004) * 2.5;
+
+            ctx.save();
+            ctx.shadowColor = src.glow;
+            ctx.shadowBlur = 14;
+
+            ctx.strokeStyle = src.glow;
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(src.x, src.y, src.radius + 7 + pulse, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.fillStyle = "#090d1f";
+            ctx.beginPath();
+            ctx.arc(src.x, src.y, src.radius, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = src.color;
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+            ctx.restore();
+        }
+    }
+
+    /**
+     * Draws target zones with distinct emerald styling.
+     */
+    function drawTargetZones(ctx, zones, time) {
+        for (const zone of zones) {
+            const pulse = Math.sin(time * 0.0035) * 3;
+
+            ctx.save();
+            ctx.shadowColor = zone.glow;
+            ctx.shadowBlur = 14;
+
+            ctx.strokeStyle = zone.color;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(zone.x, zone.y, zone.radius + pulse, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.fillStyle = "rgba(52, 211, 153, 0.14)";
+            ctx.beginPath();
+            ctx.arc(zone.x, zone.y, zone.radius * 0.72, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = zone.color;
+            ctx.beginPath();
+            ctx.arc(zone.x, zone.y, 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+    }
+
+    /**
+     * Draws the moving energy particle and its motion trail.
+     */
+    function drawEnergyParticle(ctx, particle) {
+        if (!particle) {
+            return;
+        }
+
+        for (let i = 0; i < particle.trail.length; i += 1) {
+            const point = particle.trail[i];
+            const ratio = (i + 1) / particle.trail.length;
+            ctx.fillStyle = `rgba(251, 191, 36, ${(ratio * 0.35).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(point.x, point.y, particle.radius * ratio * 0.85, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        ctx.save();
+        ctx.shadowColor = particle.glow;
+        ctx.shadowBlur = 16;
+        ctx.fillStyle = particle.color;
+        ctx.beginPath();
+        ctx.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#fef3c7";
+        ctx.beginPath();
+        ctx.arc(particle.x, particle.y, particle.radius * 0.45, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+
+    /**
      * Main render loop.
      * @param {number} time
      */
@@ -299,13 +488,28 @@
         state.lastTime = time;
 
         updateParticles(dtSeconds);
+        updateEnergyParticle(dtSeconds);
 
-        const { ctx, width, height, stars, particles, arena } = state;
+        const {
+            ctx,
+            width,
+            height,
+            stars,
+            particles,
+            arena,
+            gravitySources,
+            targetZones,
+            energyParticle
+        } = state;
+
         drawSpaceBackdrop(ctx, width, height);
         drawStars(ctx, stars, time);
         drawParticles(ctx, particles);
         drawArenaBounds(ctx, arena, time);
         drawGravityWell(ctx, arena.centerX, arena.centerY, time);
+        drawTargetZones(ctx, targetZones, time);
+        drawGravitySources(ctx, gravitySources, time);
+        drawEnergyParticle(ctx, energyParticle);
 
         state.animationId = window.requestAnimationFrame(render);
     }
