@@ -55,6 +55,7 @@
         energyParticle: null,
         gravitySources: [],
         obstacles: [],
+        hazards: [],
         targetZones: [],
         collisionEffects: [],
         pointer: {
@@ -203,6 +204,78 @@
                 radius: 14,
                 color: "#64748b",
                 glow: "rgba(148, 163, 184, 0.45)"
+            }
+        ];
+    }
+
+    /**
+     * Creates Level 2 static obstacles with tighter corridors.
+     */
+    function createLevel2Obstacles(arena) {
+        const { centerX, centerY, playRadius } = arena;
+        return [
+            { x: centerX - playRadius * 0.18, y: centerY - playRadius * 0.55, radius: 18, color: "#64748b", glow: "rgba(148, 163, 184, 0.45)" },
+            { x: centerX + playRadius * 0.22, y: centerY + playRadius * 0.52, radius: 18, color: "#64748b", glow: "rgba(148, 163, 184, 0.45)" },
+            { x: centerX - playRadius * 0.55, y: centerY + playRadius * 0.15, radius: 14, color: "#64748b", glow: "rgba(148, 163, 184, 0.45)" },
+            { x: centerX + playRadius * 0.55, y: centerY - playRadius * 0.15, radius: 14, color: "#64748b", glow: "rgba(148, 163, 184, 0.45)" }
+        ];
+    }
+
+    /**
+     * Creates Level 2 moving hazards with competing orbital and patrol patterns.
+     */
+    function createLevel2Hazards(arena) {
+        const { centerX, centerY, playRadius } = arena;
+        return [
+            {
+                mode: "orbit",
+                angle: 0,
+                speed: 1.35,
+                orbitRadius: playRadius * 0.48,
+                x: centerX + playRadius * 0.48,
+                y: centerY,
+                radius: 13,
+                color: "#ef4444",
+                glow: "rgba(239, 68, 68, 0.75)"
+            },
+            {
+                mode: "patrol",
+                phase: 0,
+                speed: 1.8,
+                baseX: centerX,
+                baseY: centerY,
+                rangeX: playRadius * 0.68,
+                rangeY: playRadius * 0.22,
+                x: centerX,
+                y: centerY,
+                radius: 12,
+                color: "#f97316",
+                glow: "rgba(249, 115, 22, 0.75)"
+            }
+        ];
+    }
+
+    /**
+     * Creates multiple target zones for Level 2.
+     */
+    function createLevel2Targets(arena) {
+        const { centerX, centerY, playRadius } = arena;
+        return [
+            {
+                x: centerX + playRadius * 0.62,
+                y: centerY - playRadius * 0.48,
+                radius: 20,
+                reached: false,
+                color: "#34d399",
+                glow: "rgba(52, 211, 153, 0.55)"
+            },
+            {
+                x: centerX - playRadius * 0.58,
+                y: centerY + playRadius * 0.52,
+                radius: 20,
+                reached: false,
+                color: "#34d399",
+                glow: "rgba(52, 211, 153, 0.55)"
             }
         ];
     }
@@ -375,10 +448,47 @@
     }
 
     /**
+     * Updates moving hazards for Level 2.
+     */
+    function updateHazards(dtSeconds) {
+        const { centerX, centerY } = state.arena;
+        for (const h of state.hazards) {
+            if (h.mode === "orbit") {
+                h.angle += h.speed * dtSeconds;
+                h.x = centerX + Math.cos(h.angle) * h.orbitRadius;
+                h.y = centerY + Math.sin(h.angle) * h.orbitRadius;
+            } else if (h.mode === "patrol") {
+                h.phase += h.speed * dtSeconds;
+                h.x = h.baseX + Math.sin(h.phase) * h.rangeX;
+                h.y = h.baseY + Math.cos(h.phase * 2) * h.rangeY;
+            }
+        }
+    }
+
+    /**
+     * Checks whether the particle collided with any moving hazard.
+     */
+    function checkHazards(particle, hazards) {
+        for (const h of hazards) {
+            const dist = Math.hypot(particle.x - h.x, particle.y - h.y);
+            if (dist <= particle.radius + h.radius) {
+                spawnCollisionEffect(particle.x, particle.y, h.color);
+                state.hud.missed += 1;
+                showFeedback("HAZARD IMPACT", "#ef4444");
+                const speedMult = state.hud.level >= 2 ? 1.55 : LEVEL_1_CHALLENGES[state.hud.challengeIndex].particleSpeed;
+                state.energyParticle = createEnergyParticle(state.arena, speedMult);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Checks whether the particle has entered any target zone.
      */
     function checkTargetZones(particle, zones) {
         for (const zone of zones) {
+            if (zone.reached) continue;
             const dist = Math.hypot(particle.x - zone.x, particle.y - zone.y);
             if (dist <= zone.radius + particle.radius * 0.5) {
                 state.hud.score += 100;
@@ -393,7 +503,15 @@
                 } else if (state.hud.level === 1 && !state.hud.levelComplete) {
                     completeLevelOne();
                 } else {
-                    state.energyParticle = createEnergyParticle(state.arena, 1.35);
+                    zone.reached = true;
+                    const allReached = zones.every((z) => z.reached);
+                    if (allReached) {
+                        for (const z of zones) {
+                            z.reached = false;
+                        }
+                        showFeedback("SECTOR CLEARED +100", "#34d399");
+                    }
+                    state.energyParticle = createEnergyParticle(state.arena, 1.55);
                 }
                 return;
             }
@@ -442,6 +560,10 @@
 
         for (const src of state.gravitySources) {
             resolveCircleCollision(particle, src, src.color);
+        }
+
+        if (checkHazards(particle, state.hazards)) {
+            return;
         }
 
         checkTargetZones(particle, state.targetZones);
@@ -707,6 +829,26 @@
     }
 
     /**
+     * Draws moving hazards.
+     */
+    function drawHazards(ctx, hazards) {
+        for (const h of hazards) {
+            ctx.save();
+            ctx.shadowColor = h.glow;
+            ctx.shadowBlur = 14;
+            ctx.fillStyle = "#2b0909";
+            ctx.beginPath();
+            ctx.arc(h.x, h.y, h.radius, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = h.color;
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+            ctx.restore();
+        }
+    }
+
+    /**
      * Draws expanding collision ring effects.
      */
     function drawCollisionEffects(ctx, effects) {
@@ -935,8 +1077,10 @@
         }
         if (hudElements.tutorialTitle && hudElements.tutorialText) {
             const challenge = LEVEL_1_CHALLENGES[hud.challengeIndex] || LEVEL_1_CHALLENGES[0];
-            hudElements.tutorialTitle.textContent = hud.level === 1 ? challenge.title : `LEVEL ${hud.level} // FREEPLAY`;
-            hudElements.tutorialText.textContent = hud.level === 1 ? challenge.hint : "Guide particles into the target zone.";
+            hudElements.tutorialTitle.textContent =
+                hud.level === 1 ? challenge.title : "LEVEL 2 // GRAVITY UNDER PRESSURE";
+            hudElements.tutorialText.textContent =
+                hud.level === 1 ? challenge.hint : "Avoid moving red hazards and hit both emerald targets.";
         }
     }
 
@@ -984,6 +1128,8 @@
         state.hud.timeRemaining = 60;
         state.hud.paused = false;
         state.targetZones = createTargetZones(state.arena, 0);
+        state.obstacles = createObstacles(state.arena);
+        state.hazards = [];
         state.energyParticle = createEnergyParticle(state.arena, LEVEL_1_CHALLENGES[0].particleSpeed);
         if (state.hudElements.completeOverlay) {
             state.hudElements.completeOverlay.classList.add("hidden");
@@ -1103,8 +1249,10 @@
                 state.hud.levelComplete = false;
                 state.hud.paused = false;
                 state.hud.timeRemaining = 60;
-                state.targetZones = createTargetZones(state.arena, 1);
-                state.energyParticle = createEnergyParticle(state.arena, 1.35);
+                state.obstacles = createLevel2Obstacles(state.arena);
+                state.hazards = createLevel2Hazards(state.arena);
+                state.targetZones = createLevel2Targets(state.arena);
+                state.energyParticle = createEnergyParticle(state.arena, 1.55);
                 if (state.hudElements.completeOverlay) {
                     state.hudElements.completeOverlay.classList.add("hidden");
                 }
@@ -1123,6 +1271,7 @@
 
         if (!state.hud.paused) {
             updateParticles(dtSeconds);
+            updateHazards(dtSeconds);
             updateEnergyParticle(dtSeconds);
             updateCollisionEffects(dtSeconds);
             state.hud.timeRemaining = Math.max(0, state.hud.timeRemaining - dtSeconds);
@@ -1151,6 +1300,7 @@
         drawGravityWell(ctx, arena.centerX, arena.centerY, time);
         drawTargetZones(ctx, targetZones, time);
         drawObstacles(ctx, state.obstacles);
+        drawHazards(ctx, state.hazards);
         drawGravitySources(ctx, gravitySources, time);
         drawCollisionEffects(ctx, state.collisionEffects);
         drawPlacementIndicator(ctx, state.pointer);
