@@ -29,6 +29,14 @@
         energyParticle: null,
         gravitySources: [],
         targetZones: [],
+        pointer: {
+            x: 0,
+            y: 0,
+            inside: false,
+            valid: false
+        },
+        draggedSource: null,
+        selectedType: "attract",
         animationId: null
     };
 
@@ -480,6 +488,174 @@
     }
 
     /**
+     * Returns the canvas-relative coordinates for a pointer event.
+     */
+    function getCanvasPoint(event) {
+        const rect = state.canvas.getBoundingClientRect();
+        return {
+            x: event.clientX - rect.left,
+            y: event.clientY - rect.top
+        };
+    }
+
+    /**
+     * Checks whether a gravity source can be placed at (x, y) inside the arena.
+     */
+    function isValidPlacement(x, y, ignoreSource = null) {
+        const { centerX, centerY, radius } = state.arena;
+        const sourceRadius = 18;
+        const distFromCenter = Math.hypot(x - centerX, y - centerY);
+
+        if (distFromCenter + sourceRadius > radius - 4) {
+            return false;
+        }
+        if (distFromCenter < CONFIG.wellBaseRadius + sourceRadius + 10) {
+            return false;
+        }
+
+        for (const zone of state.targetZones) {
+            if (Math.hypot(x - zone.x, y - zone.y) < zone.radius + sourceRadius + 6) {
+                return false;
+            }
+        }
+
+        for (const src of state.gravitySources) {
+            if (src === ignoreSource) continue;
+            if (Math.hypot(x - src.x, y - src.y) < src.radius + sourceRadius + 6) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Finds an existing gravity source at (x, y), if any.
+     */
+    function findGravitySourceAt(x, y) {
+        for (let i = state.gravitySources.length - 1; i >= 0; i -= 1) {
+            const src = state.gravitySources[i];
+            if (Math.hypot(x - src.x, y - src.y) <= src.radius + 8) {
+                return src;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Creates a new gravity source object at (x, y).
+     */
+    function createGravitySourceAt(x, y, type) {
+        const isRepel = type === "repel";
+        return {
+            x,
+            y,
+            radius: 18,
+            strength: isRepel ? -1300 : 1300,
+            type,
+            color: isRepel ? "#ec4899" : "#a855f7",
+            glow: isRepel ? "rgba(236, 72, 153, 0.65)" : "rgba(168, 85, 247, 0.65)"
+        };
+    }
+
+    /**
+     * Draws a placement preview indicator at the pointer position.
+     */
+    function drawPlacementIndicator(ctx, pointer) {
+        if (!pointer.inside || state.draggedSource) {
+            return;
+        }
+
+        const color = pointer.valid ? "rgba(56, 189, 248, 0.75)" : "rgba(248, 113, 113, 0.75)";
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(pointer.x, pointer.y, 18, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = pointer.valid ? "rgba(56, 189, 248, 0.12)" : "rgba(248, 113, 113, 0.12)";
+        ctx.fill();
+        ctx.restore();
+    }
+
+    /**
+     * Attaches mouse and keyboard controls for gravity source management.
+     */
+    function bindControls() {
+        const { canvas } = state;
+
+        canvas.addEventListener("mousemove", (event) => {
+            const pt = getCanvasPoint(event);
+            state.pointer.x = pt.x;
+            state.pointer.y = pt.y;
+            state.pointer.inside = true;
+
+            if (state.draggedSource) {
+                if (isValidPlacement(pt.x, pt.y, state.draggedSource)) {
+                    state.draggedSource.x = pt.x;
+                    state.draggedSource.y = pt.y;
+                }
+                state.pointer.valid = true;
+            } else {
+                state.pointer.valid = isValidPlacement(pt.x, pt.y);
+            }
+        });
+
+        canvas.addEventListener("mouseleave", () => {
+            state.pointer.inside = false;
+            state.draggedSource = null;
+        });
+
+        canvas.addEventListener("mousedown", (event) => {
+            if (event.button !== 0) {
+                return;
+            }
+            const pt = getCanvasPoint(event);
+            const existing = findGravitySourceAt(pt.x, pt.y);
+            if (existing) {
+                state.draggedSource = existing;
+                return;
+            }
+
+            if (isValidPlacement(pt.x, pt.y)) {
+                state.gravitySources.push(createGravitySourceAt(pt.x, pt.y, state.selectedType));
+                state.pointer.valid = false;
+            }
+        });
+
+        window.addEventListener("mouseup", () => {
+            state.draggedSource = null;
+        });
+
+        canvas.addEventListener("contextmenu", (event) => {
+            event.preventDefault();
+            const pt = getCanvasPoint(event);
+            const existing = findGravitySourceAt(pt.x, pt.y);
+            if (existing) {
+                state.gravitySources = state.gravitySources.filter((src) => src !== existing);
+                state.pointer.valid = isValidPlacement(pt.x, pt.y);
+            }
+        });
+
+        window.addEventListener("keydown", (event) => {
+            if (event.key === "r" || event.key === "R") {
+                state.gravitySources = createGravitySources(state.arena);
+                state.energyParticle = createEnergyParticle(state.arena);
+            } else if (event.key === "c" || event.key === "C") {
+                state.gravitySources = [];
+            } else if (event.key === "Backspace" || event.key === "Delete") {
+                state.gravitySources.pop();
+            } else if (event.key === "1") {
+                state.selectedType = "attract";
+            } else if (event.key === "2") {
+                state.selectedType = "repel";
+            }
+        });
+    }
+
+    /**
      * Main render loop.
      * @param {number} time
      */
@@ -509,6 +685,7 @@
         drawGravityWell(ctx, arena.centerX, arena.centerY, time);
         drawTargetZones(ctx, targetZones, time);
         drawGravitySources(ctx, gravitySources, time);
+        drawPlacementIndicator(ctx, state.pointer);
         drawEnergyParticle(ctx, energyParticle);
 
         state.animationId = window.requestAnimationFrame(render);
@@ -531,6 +708,7 @@
         }
 
         resizeCanvas();
+        bindControls();
         window.addEventListener("resize", resizeCanvas);
         state.animationId = window.requestAnimationFrame(render);
     }
