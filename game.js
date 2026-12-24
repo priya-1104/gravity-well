@@ -78,11 +78,20 @@
         hud: {
             level: 1,
             score: 0,
+            hits: 0,
             missed: 0,
             challengeIndex: 0,
             levelComplete: false,
             timeRemaining: 60,
             paused: false
+        },
+        session: {
+            level1Completed: false,
+            level2Completed: false,
+            level2Unlocked: false,
+            level1Score: 0,
+            level2Score: 0,
+            totalScore: 0
         },
         hudElements: {
             level: null,
@@ -578,6 +587,7 @@
             const dist = Math.hypot(particle.x - zone.x, particle.y - zone.y);
             if (dist <= zone.radius + particle.radius * 0.5) {
                 state.hud.score += 100;
+                state.hud.hits += 1;
                 spawnCollisionEffect(zone.x, zone.y, zone.color);
                 showFeedback("TARGET HIT +100", "#34d399");
 
@@ -591,13 +601,11 @@
                 } else {
                     zone.reached = true;
                     const allReached = zones.every((z) => z.reached);
-                    if (allReached) {
-                        for (const z of zones) {
-                            z.reached = false;
-                        }
-                        showFeedback("SECTOR CLEARED +100", "#34d399");
+                    if (allReached && !state.hud.levelComplete) {
+                        completeLevelTwo();
+                    } else {
+                        state.energyParticle = createEnergyParticle(state.arena, 1.55);
                     }
-                    state.energyParticle = createEnergyParticle(state.arena, 1.55);
                 }
                 return;
             }
@@ -1213,6 +1221,17 @@
     }
 
     /**
+     * Calculates accuracy bonus based on hits vs total attempts.
+     */
+    function calculateAccuracyBonus(hits, missed) {
+        const total = hits + missed;
+        if (total <= 0) {
+            return 0;
+        }
+        return Math.round((hits / total) * 150);
+    }
+
+    /**
      * Triggers Level 1 completion animation, score calculation, and overlay.
      */
     function completeLevelOne() {
@@ -1220,9 +1239,15 @@
         state.hud.paused = true;
 
         const timeBonus = Math.max(0, Math.ceil(state.hud.timeRemaining) * 5);
+        const accuracyBonus = calculateAccuracyBonus(state.hud.hits, state.hud.missed);
         const missPenalty = state.hud.missed * 20;
-        const finalScore = Math.max(0, state.hud.score + timeBonus - missPenalty);
+        const finalScore = Math.max(0, state.hud.score + timeBonus + accuracyBonus - missPenalty);
         state.hud.score = finalScore;
+
+        state.session.level1Completed = true;
+        state.session.level2Unlocked = true;
+        state.session.level1Score = finalScore;
+        state.session.totalScore = finalScore + state.session.level2Score;
 
         for (let i = 0; i < 6; i += 1) {
             const angle = (i / 6) * Math.PI * 2;
@@ -1235,7 +1260,49 @@
 
         if (state.hudElements.completeStats) {
             state.hudElements.completeStats.textContent =
-                `Final Score: ${finalScore} (Time Bonus: +${timeBonus}, Misses: -${missPenalty})`;
+                `Level 1 Score: ${finalScore} | Time: +${timeBonus} | Accuracy: +${accuracyBonus} | Hits: ${state.hud.hits}/${state.hud.hits + state.hud.missed}`;
+        }
+        if (state.hudElements.nextLevelBtn) {
+            state.hudElements.nextLevelBtn.textContent = "PROCEED TO LEVEL 2";
+        }
+        if (state.hudElements.completeOverlay) {
+            state.hudElements.completeOverlay.classList.remove("hidden");
+        }
+        updateHud();
+    }
+
+    /**
+     * Triggers Level 2 completion animation and displays final session score.
+     */
+    function completeLevelTwo() {
+        state.hud.levelComplete = true;
+        state.hud.paused = true;
+
+        const timeBonus = Math.max(0, Math.ceil(state.hud.timeRemaining) * 5);
+        const accuracyBonus = calculateAccuracyBonus(state.hud.hits, state.hud.missed);
+        const missPenalty = state.hud.missed * 20;
+        const finalScore = Math.max(0, state.hud.score + timeBonus + accuracyBonus - missPenalty);
+        state.hud.score = finalScore;
+
+        state.session.level2Completed = true;
+        state.session.level2Score = finalScore;
+        state.session.totalScore = state.session.level1Score + finalScore;
+
+        for (let i = 0; i < 8; i += 1) {
+            const angle = (i / 8) * Math.PI * 2;
+            spawnCollisionEffect(
+                state.arena.centerX + Math.cos(angle) * 48,
+                state.arena.centerY + Math.sin(angle) * 48,
+                "#38bdf8"
+            );
+        }
+
+        if (state.hudElements.completeStats) {
+            state.hudElements.completeStats.textContent =
+                `Level 2 Score: ${finalScore} | Final Session Score: ${state.session.totalScore} | Accuracy: +${accuracyBonus}`;
+        }
+        if (state.hudElements.nextLevelBtn) {
+            state.hudElements.nextLevelBtn.textContent = "PLAY AGAIN";
         }
         if (state.hudElements.completeOverlay) {
             state.hudElements.completeOverlay.classList.remove("hidden");
@@ -1252,6 +1319,7 @@
         state.hud.levelComplete = false;
         state.hud.level = 1;
         state.hud.score = 0;
+        state.hud.hits = 0;
         state.hud.missed = 0;
         state.hud.timeRemaining = 60;
         state.hud.paused = false;
@@ -1375,9 +1443,19 @@
 
         if (state.hudElements.nextLevelBtn) {
             state.hudElements.nextLevelBtn.addEventListener("click", () => {
+                if (state.session.level2Completed) {
+                    resetRound();
+                    return;
+                }
+                if (!state.session.level2Unlocked) {
+                    return;
+                }
                 state.hud.level = 2;
                 state.hud.levelComplete = false;
                 state.hud.paused = false;
+                state.hud.score = 0;
+                state.hud.hits = 0;
+                state.hud.missed = 0;
                 state.hud.timeRemaining = 60;
                 state.obstacles = createLevel2Obstacles(state.arena);
                 state.hazards = createLevel2Hazards(state.arena);
